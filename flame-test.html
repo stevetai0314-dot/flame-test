@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>阻燃帶燃燒測試</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #111827; color: #e5e7eb;
+      min-height: 100vh; display: flex; flex-direction: column;
+    }
+
+    /* ── Header ─────────────────────────────────────────────────── */
+    .header {
+      padding: 14px 20px; background: #1f2937;
+      border-bottom: 1px solid #374151;
+      display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+    }
+    .header h1 { font-size: 0.95rem; color: #9ca3af; font-weight: 600; letter-spacing: 0.05em; }
+    .header-right { display: flex; align-items: center; gap: 8px; }
+
+    .badge {
+      font-size: 0.75rem; font-weight: 700;
+      padding: 4px 12px; border-radius: 20px; letter-spacing: 0.05em;
+    }
+    .badge-idle   { background: #374151; color: #9ca3af; }
+    .badge-retest { background: #451a03; color: #fbbf24; }
+    .badge-count  { background: #1e3a5f; color: #60a5fa; }
+    .badge-flame  { background: #450a0a; color: #f87171; }
+    .badge-entry  { background: #422006; color: #fbbf24; }
+    .badge-done   { background: #052e16; color: #4ade80; }
+
+    .queue-badge {
+      font-size: 0.68rem; font-weight: 700;
+      padding: 3px 8px; border-radius: 20px;
+      background: #422006; color: #fbbf24;
+      white-space: nowrap;
+    }
+    .queue-badge.hidden { display: none; }
+
+    .btn-icon {
+      width: 28px; height: 28px; border-radius: 50%;
+      border: 1px solid #374151; background: transparent;
+      color: #6b7280; font-size: 0.85rem; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: color 0.15s, border-color 0.15s; flex-shrink: 0;
+    }
+    .btn-icon:active { color: #60a5fa; border-color: #60a5fa; }
+
+    /* ── Info bar ───────────────────────────────────────────────── */
+    .info-bar {
+      display: flex; background: #161d29;
+      border-bottom: 1px solid #1f2937; flex-shrink: 0;
+    }
+    .info-field {
+      flex: 1; display: flex; align-items: center; gap: 8px; padding: 10px 16px;
+    }
+    .info-field + .info-field { border-left: 1px solid #1f2937; }
+    .if-label { font-size: 0.7rem; color: #4b5563; letter-spacing: 0.06em; white-space: nowrap; flex-shrink: 0; }
+    .if-val   { font-size: 0.82rem; font-weight: 600; color: #9ca3af; font-variant-numeric: tabular-nums; }
+
+    .date-tap {
+      font-size: 0.82rem; font-weight: 600; color: #60a5fa;
+      cursor: pointer; border-bottom: 1px dashed #374151;
+      min-width: 80px; display: inline-block; padding: 1px 0;
+    }
+    .date-tap.has-val { color: #9ca3af; border-bottom-color: transparent; }
+    .date-input-hidden {
+      position: fixed; opacity: 0; width: 1px; height: 1px; top: 0; left: 0; pointer-events: none;
+    }
+
+    /* ── Stage ──────────────────────────────────────────────────── */
+    .stage {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 28px 20px; flex-shrink: 0; min-height: 400px;
+    }
+    .phase { display: none; flex-direction: column; align-items: center; gap: 20px; width: 100%; max-width: 360px; }
+    .phase.active { display: flex; }
+    .phase-label { font-size: 0.8rem; color: #6b7280; letter-spacing: 0.07em; text-transform: uppercase; }
+
+    /* ── Phase 0 ─────────────────────────────────────────────────── */
+    .btn-start {
+      width: 170px; height: 170px; border-radius: 50%;
+      border: 3px solid #3b82f6; background: #1d4ed8; color: #fff;
+      font-size: 1.5rem; font-weight: 700; cursor: pointer;
+      box-shadow: 0 0 48px rgba(59,130,246,0.35);
+      transition: transform 0.1s, background 0.2s, border-color 0.2s, box-shadow 0.2s;
+      line-height: 1.3; white-space: pre-line;
+    }
+    .btn-start:active { transform: scale(0.94); }
+    .btn-start.retest-mode {
+      background: #92400e; border-color: #f59e0b;
+      box-shadow: 0 0 48px rgba(245,158,11,0.35);
+    }
+
+    /* ── Phase 1: Countdown ─────────────────────────────────────── */
+    .countdown {
+      font-size: 6rem; font-weight: 800;
+      font-variant-numeric: tabular-nums; color: #60a5fa; line-height: 1;
+    }
+    .countdown.urgent { color: #f87171; }
+
+    /* ── Phase 2: Afterflame ────────────────────────────────────── */
+    .af-timer {
+      font-size: 5rem; font-weight: 800;
+      font-variant-numeric: tabular-nums; color: #f87171; line-height: 1;
+    }
+    .btn-stop {
+      width: 100%; height: 130px; border-radius: 20px; border: none;
+      background: #dc2626; color: #fff; font-size: 2rem; font-weight: 700;
+      cursor: pointer; transition: transform 0.08s, background 0.1s;
+      animation: glow 1.6s ease-in-out infinite;
+    }
+    .btn-stop:active { transform: scale(0.96); background: #b91c1c; animation: none; }
+    @keyframes glow {
+      0%, 100% { box-shadow: 0 4px 24px rgba(220,38,38,0.4); }
+      50%       { box-shadow: 0 4px 52px rgba(220,38,38,0.8); }
+    }
+
+    /* ── Reset button ───────────────────────────────────────────── */
+    .btn-reset {
+      padding: 8px 22px; border-radius: 10px;
+      border: 1px solid #374151; background: transparent;
+      color: #4b5563; font-size: 0.82rem; cursor: pointer;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .btn-reset:active { color: #f87171; border-color: #f87171; }
+
+    /* ── Phase 3 ─────────────────────────────────────────────────── */
+    .locked-row {
+      width: 100%; background: #1f2937;
+      border: 1px solid #374151; border-radius: 14px;
+      padding: 14px 18px; display: flex; align-items: center; gap: 8px;
+    }
+    .lr-label { font-size: 0.85rem; color: #9ca3af; flex: 1; }
+    .lr-val   { font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #f87171; }
+    .lr-tag     { font-size: 0.68rem; color: #4ade80; margin-left: 5px; font-weight: 600; }
+    .lr-tag-adj { font-size: 0.68rem; color: #fbbf24; margin-left: 5px; font-weight: 600; }
+    .lr-orig    { font-size: 0.68rem; color: #6b7280; margin-left: 4px; text-decoration: line-through; }
+
+    .btn-af-adj {
+      padding: 6px 10px; border-radius: 8px;
+      border: 1px solid #4b5563; background: transparent; color: #9ca3af;
+      font-size: 0.78rem; cursor: pointer; white-space: nowrap;
+      transition: color 0.15s, border-color 0.15s; flex-shrink: 0;
+    }
+    .btn-af-adj:active { color: #60a5fa; border-color: #60a5fa; }
+
+    .entry-label { font-size: 0.8rem; color: #9ca3af; letter-spacing: 0.05em; align-self: flex-start; }
+
+    .entry-controls {
+      display: flex; align-items: center; justify-content: center; gap: 20px; width: 100%;
+    }
+    .btn-big-adj {
+      width: 80px; height: 80px; border-radius: 16px;
+      border: 2px solid #4b5563; background: #374151; color: #e5e7eb;
+      font-size: 2.2rem; line-height: 1; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.1s, transform 0.08s; flex-shrink: 0;
+    }
+    .btn-big-adj:active { background: #6b7280; transform: scale(0.94); }
+
+    .entry-big-num {
+      font-size: 4.5rem; font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      min-width: 2.5ch; text-align: center; line-height: 1;
+    }
+    .num-drip { color: #fbbf24; }
+    .num-burn { color: #a78bfa; }
+
+    .entry-sub { font-size: 0.85rem; color: #6b7280; font-variant-numeric: tabular-nums; }
+    .divider { width: 100%; height: 1px; background: #1f2937; }
+
+    .bottom-actions { display: flex; gap: 10px; width: 100%; }
+    .btn-confirm {
+      flex: 3; padding: 18px; border-radius: 16px; border: none;
+      background: #16a34a; color: #fff; font-size: 1.1rem; font-weight: 700;
+      cursor: pointer; box-shadow: 0 4px 20px rgba(22,163,74,0.4);
+      transition: transform 0.08s, background 0.1s;
+    }
+    .btn-confirm:active { transform: scale(0.97); background: #15803d; }
+    .btn-discard {
+      flex: 1; padding: 18px; border-radius: 16px;
+      border: 1px solid #7f1d1d; background: transparent;
+      color: #f87171; font-size: 0.85rem; font-weight: 600;
+      cursor: pointer; transition: background 0.15s;
+    }
+    .btn-discard:active { background: #450a0a; }
+
+    /* ── Phase 4: Result ────────────────────────────────────────── */
+    .result-card {
+      width: 100%; background: #1f2937; border: 1px solid #4ade80;
+      border-radius: 16px; padding: 20px;
+    }
+    .result-title { font-size: 0.8rem; color: #4ade80; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 14px; }
+    .result-row   { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+    .result-row:last-child { margin-bottom: 0; }
+    .result-row .rl { color: #9ca3af; font-size: 0.9rem; }
+    .result-row .rv { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1rem; }
+    .rv-drip  { color: #fbbf24; }
+    .rv-flame { color: #f87171; }
+    .rv-burn  { color: #a78bfa; }
+
+    .btn-retry {
+      width: 100%; padding: 16px; border-radius: 14px;
+      border: 2px solid #3b82f6; background: transparent; color: #60a5fa;
+      font-size: 1.1rem; font-weight: 600; cursor: pointer; transition: background 0.15s;
+    }
+    .btn-retry:active { background: #1e3a5f; }
+
+    /* ── Records ────────────────────────────────────────────────── */
+    .records-wrap { padding: 0 20px 40px; }
+    .records-hd {
+      font-size: 0.75rem; color: #4b5563;
+      letter-spacing: 0.1em; text-transform: uppercase;
+      padding: 14px 0 10px; border-top: 1px solid #1f2937;
+    }
+    .rec-row {
+      display: flex; align-items: center; gap: 8px;
+      background: #1f2937; border-radius: 10px;
+      padding: 11px 12px; margin-bottom: 8px;
+      border: 1px solid transparent;
+      transition: border-color 0.5s, opacity 0.3s;
+    }
+    .rec-row.highlight      { border-color: #4ade80; }
+    .rec-row.pending-retest { opacity: 0.45; border-color: #f59e0b; }
+
+    .rec-n { font-size: 0.75rem; color: #6b7280; min-width: 28px; line-height: 1.4; }
+    .rec-tag-retest { display: block; font-size: 0.62rem; color: #60a5fa; font-weight: 700; }
+
+    .rec-vals { display: flex; gap: 10px; flex: 1; flex-wrap: wrap; }
+    .rec-v    { font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+    .rec-v .t { font-size: 0.68rem; color: #6b7280; margin-right: 3px; }
+    .rec-drip  { color: #fbbf24; }
+    .rec-flame { color: #f87171; }
+    .rec-burn  { color: #a78bfa; }
+
+    .sync-tag {
+      font-size: 0.62rem; font-weight: 700;
+      padding: 2px 6px; border-radius: 5px; flex-shrink: 0; white-space: nowrap;
+    }
+    .sync-ok     { background: #052e16; color: #4ade80; }
+    .sync-queued { background: #422006; color: #fbbf24; }
+    .sync-none   { background: #1f2937; color: #4b5563; }
+
+    .btn-retest {
+      font-size: 0.72rem; padding: 5px 9px; border-radius: 7px;
+      border: 1px solid #374151; background: transparent; color: #6b7280;
+      cursor: pointer; flex-shrink: 0; transition: color 0.15s, border-color 0.15s;
+    }
+    .btn-retest:active { color: #fbbf24; border-color: #fbbf24; }
+    .btn-del-rec {
+      font-size: 0.72rem; padding: 5px 9px; border-radius: 7px;
+      border: 1px solid #374151; background: transparent; color: #6b7280;
+      cursor: pointer; flex-shrink: 0; transition: color 0.15s, border-color 0.15s;
+    }
+    .btn-del-rec:active { color: #f87171; border-color: #f87171; }
+
+    /* ── Modals ─────────────────────────────────────────────────── */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.72); z-index: 100;
+      align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal-card {
+      background: #1f2937; border: 1px solid #374151;
+      border-radius: 18px; padding: 28px 24px; width: 100%; max-width: 340px;
+    }
+    .modal-title { font-size: 1rem; font-weight: 700; color: #e5e7eb; margin-bottom: 8px; }
+    .modal-sub   { font-size: 0.85rem; color: #6b7280; margin-bottom: 16px; line-height: 1.5; }
+    .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+    .btn-modal-cancel {
+      flex: 1; padding: 14px; border-radius: 12px;
+      border: 1px solid #374151; background: transparent;
+      color: #9ca3af; font-size: 0.95rem; cursor: pointer; transition: background 0.1s;
+    }
+    .btn-modal-cancel:active { background: #374151; }
+    .btn-modal-confirm {
+      flex: 1; padding: 14px; border-radius: 12px; border: none;
+      background: #dc2626; color: #fff; font-size: 0.95rem; font-weight: 700;
+      cursor: pointer; transition: background 0.1s;
+    }
+    .btn-modal-confirm:active { background: #b91c1c; }
+    .btn-modal-save {
+      flex: 1; padding: 14px; border-radius: 12px; border: none;
+      background: #1d4ed8; color: #fff; font-size: 0.95rem; font-weight: 700;
+      cursor: pointer; transition: background 0.1s;
+    }
+    .btn-modal-save:active { background: #1e40af; }
+
+    /* Settings modal specifics */
+    .setting-label { font-size: 0.75rem; color: #6b7280; margin-bottom: 6px; letter-spacing: 0.05em; }
+    .gas-url-input {
+      width: 100%; padding: 10px 14px; border-radius: 10px;
+      border: 1px solid #374151; background: #111827;
+      color: #e5e7eb; font-size: 0.78rem; font-family: 'Courier New', monospace;
+      resize: none; line-height: 1.5;
+    }
+    .gas-url-input:focus { outline: none; border-color: #3b82f6; }
+    .settings-hint {
+      font-size: 0.72rem; color: #4b5563; margin-top: 8px; line-height: 1.5;
+    }
+    .settings-status {
+      font-size: 0.75rem; margin-top: 10px; padding: 8px 12px;
+      border-radius: 8px; background: #052e16; color: #4ade80;
+      display: none;
+    }
+    .settings-status.show { display: block; }
+
+    /* ── Design panel ───────────────────────────────────────────── */
+    .dp-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5); z-index: 200;
+    }
+    .dp-overlay.open { display: block; }
+    .design-panel {
+      position: fixed; top: 0; right: -100%; bottom: 0;
+      width: min(90vw, 400px); background: #111827;
+      border-left: 1px solid #374151; z-index: 201;
+      display: flex; flex-direction: column;
+      transition: right 0.28s ease; overflow: hidden;
+    }
+    .design-panel.open { right: 0; }
+    .dp-header {
+      padding: 14px 18px; background: #1f2937;
+      border-bottom: 1px solid #374151;
+      display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+    }
+    .dp-title { font-size: 0.88rem; font-weight: 700; color: #e5e7eb; }
+    .dp-close {
+      width: 28px; height: 28px; border-radius: 7px;
+      border: 1px solid #374151; background: transparent; color: #6b7280;
+      font-size: 0.95rem; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .dp-close:active { background: #374151; }
+    .dp-body {
+      flex: 1; overflow-y: auto; padding: 20px;
+      font-size: 0.81rem; line-height: 1.75; color: #9ca3af;
+    }
+    .dp-body h2 {
+      font-size: 0.72rem; color: #60a5fa; letter-spacing: 0.1em; text-transform: uppercase;
+      margin: 20px 0 8px; border-bottom: 1px solid #1f2937; padding-bottom: 5px;
+    }
+    .dp-body h2:first-child { margin-top: 0; }
+    .dp-body p  { margin-bottom: 8px; }
+    .dp-body ul { margin: 0 0 10px 16px; }
+    .dp-body li { margin-bottom: 5px; }
+    .dp-body code {
+      font-family: 'Courier New', monospace; font-size: 0.77rem;
+      background: #1f2937; padding: 1px 5px; border-radius: 4px; color: #e5e7eb;
+    }
+    .dp-body pre {
+      background: #0d1117; border: 1px solid #374151; border-radius: 8px;
+      padding: 12px; margin: 8px 0; overflow-x: auto; font-size: 0.72rem;
+      font-family: 'Courier New', monospace; color: #9ca3af; line-height: 1.6;
+    }
+    .tag {
+      display: inline-block; font-size: 0.66rem; padding: 1px 6px;
+      border-radius: 4px; font-weight: 700; margin-right: 3px;
+    }
+    .tag-blue  { background: #1e3a5f; color: #60a5fa; }
+    .tag-red   { background: #450a0a; color: #f87171; }
+    .tag-green { background: #052e16; color: #4ade80; }
+    .tag-amber { background: #422006; color: #fbbf24; }
+    .tag-gray  { background: #1f2937; color: #9ca3af; }
+    .tag-purp  { background: #2e1065; color: #a78bfa; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>阻燃帶燃燒測試</h1>
+    <div class="header-right">
+      <span class="queue-badge hidden" id="queue-badge">⏳ <span id="queue-count">0</span> 待傳</span>
+      <span class="badge badge-idle" id="badge">待機</span>
+      <button class="btn-icon" onclick="openSettings()" title="設定">⚙</button>
+      <button class="btn-icon" onclick="toggleDesignPanel()" title="設計文件">ℹ</button>
+    </div>
+  </div>
+
+  <div class="info-bar">
+    <div class="info-field">
+      <span class="if-label">測試日期</span>
+      <span class="if-val" id="test-date-disp">—</span>
+    </div>
+    <div class="info-field">
+      <span class="if-label">加工時間</span>
+      <span class="date-tap" id="proc-date-tap" onclick="openDatePicker()">選擇日期</span>
+      <input type="date" id="proc-date-input" class="date-input-hidden" onchange="onProcDateChange()">
+    </div>
+  </div>
+
+  <div class="stage">
+
+    <div class="phase active" id="p0">
+      <button class="btn-start" id="btn-start" onclick="startTest()">開始</button>
+    </div>
+
+    <div class="phase" id="p1">
+      <div class="phase-label">倒數計時</div>
+      <div class="countdown" id="countdown">12.0</div>
+      <button class="btn-reset" onclick="resetTest()">重新開始</button>
+    </div>
+
+    <div class="phase" id="p2">
+      <div class="phase-label">餘燄計時中</div>
+      <div class="af-timer" id="aft">0.0</div>
+      <button class="btn-stop" onclick="stopFlame()">熄了</button>
+      <button class="btn-reset" onclick="resetTest()">重新開始</button>
+    </div>
+
+    <div class="phase" id="p3">
+      <div class="phase-label">登記數據</div>
+
+      <div class="locked-row">
+        <span class="lr-label">餘燄時間</span>
+        <span class="lr-val" id="lf-val">—</span>
+        <button class="btn-af-adj" onclick="adjustAf(-0.5)">－0.5s</button>
+        <button class="btn-af-adj" onclick="adjustAf(+0.5)">＋0.5s</button>
+      </div>
+
+      <div class="entry-label">燃燒過程中共幾滴？</div>
+      <div class="entry-controls">
+        <button class="btn-big-adj" onclick="adj('drip',-1)">－</button>
+        <span class="entry-big-num num-drip" id="dc3">0</span>
+        <button class="btn-big-adj" onclick="adj('drip',+1)">＋</button>
+      </div>
+      <div class="entry-sub" id="drip-calc">0 滴 × 0.25 = 0.00 s</div>
+
+      <div class="divider"></div>
+
+      <div class="entry-label">燃燒長度（cm）</div>
+      <div class="entry-controls">
+        <button class="btn-big-adj" onclick="adj('burn',-1)">－</button>
+        <span class="entry-big-num num-burn" id="bl3">5</span>
+        <button class="btn-big-adj" onclick="adj('burn',+1)">＋</button>
+      </div>
+
+      <div class="bottom-actions">
+        <button class="btn-confirm" onclick="confirmRecord()">確認儲存</button>
+        <button class="btn-discard" onclick="discardRun()">丟棄</button>
+      </div>
+    </div>
+
+    <div class="phase" id="p4">
+      <div class="result-card">
+        <div class="result-title">本次結果</div>
+        <div class="result-row">
+          <span class="rl">滴燄</span>
+          <span class="rv rv-drip" id="res-drip">—</span>
+        </div>
+        <div class="result-row">
+          <span class="rl">餘燄</span>
+          <span class="rv rv-flame" id="res-flame">—</span>
+        </div>
+        <div class="result-row">
+          <span class="rl">燃燒長度</span>
+          <span class="rv rv-burn" id="res-burn">—</span>
+        </div>
+      </div>
+      <button class="btn-retry" onclick="retry()">再測一次</button>
+    </div>
+
+  </div>
+
+  <div class="records-wrap" id="recs-wrap" style="display:none">
+    <div class="records-hd">測試記錄</div>
+    <div id="recs-list"></div>
+  </div>
+
+  <!-- Delete modal -->
+  <div class="modal-overlay" id="del-modal">
+    <div class="modal-card">
+      <div class="modal-title">確定刪除？</div>
+      <div class="modal-sub" id="del-modal-sub">此操作無法復原。</div>
+      <div class="modal-actions">
+        <button class="btn-modal-cancel"  onclick="closeDelModal()">取消</button>
+        <button class="btn-modal-confirm" onclick="confirmDeleteRecord()">確定刪除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings modal -->
+  <div class="modal-overlay" id="settings-modal">
+    <div class="modal-card">
+      <div class="modal-title">設定</div>
+      <div class="modal-sub">上傳目標：Google Apps Script 網址</div>
+      <div class="setting-label">GAS 部署網址</div>
+      <textarea class="gas-url-input" id="gas-url-input" rows="3" placeholder="https://script.google.com/macros/s/..."></textarea>
+      <div class="settings-hint">⚙ 設定步驟：開啟設計文件（ℹ）查看 GAS 腳本，部署後貼上網址。</div>
+      <div class="settings-status" id="settings-status">✓ 網址已儲存</div>
+      <div class="modal-actions">
+        <button class="btn-modal-cancel" onclick="closeSettings()">關閉</button>
+        <button class="btn-modal-save"   onclick="saveSettings()">儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Design panel -->
+  <div class="dp-overlay" id="dp-overlay" onclick="toggleDesignPanel()"></div>
+  <div class="design-panel" id="design-panel">
+    <div class="dp-header">
+      <span class="dp-title">設計文件</span>
+      <button class="dp-close" onclick="toggleDesignPanel()">✕</button>
+    </div>
+    <div class="dp-body">
+
+      <h2>功能概述</h2>
+      <p>阻燃帶燃燒測試工具。本地先存 → 自動上傳 Google Sheets。離線時 localStorage 佇列，上線後補傳。</p>
+
+      <h2>GAS 腳本（部署一次）</h2>
+      <p>1. 開啟目標 Google Sheet → 擴充功能 → Apps Script</p>
+      <p>2. 貼入以下腳本，儲存後「部署 → 新增部署 → 網頁應用程式」</p>
+      <p>3. 執行者：我，存取權：任何人 → 複製網址貼到設定（⚙）</p>
+<pre>function doPost(e) {
+  try {
+    var d = JSON.parse(e.postData.contents);
+    var s = SpreadsheetApp
+              .getActiveSpreadsheet()
+              .getActiveSheet();
+    var row = s.getLastRow() + 1;
+    s.getRange(row, 4).setValue(d.isRetest);    // D
+    s.getRange(row, 5).setValue(d.displayNum);  // E
+    s.getRange(row, 6).setValue(d.flameSec);    // F
+    s.getRange(row, 7).setValue(d.dripSec);     // G
+    s.getRange(row, 8).setValue(d.burnLength);  // H
+    s.getRange(row, 10).setValue(d.procDate);   // J
+    s.getRange(row, 14).setValue(d.testDate);   // N
+    return ContentService
+      .createTextOutput('OK');
+  } catch(err) {
+    return ContentService
+      .createTextOutput('ERR:' + err);
+  }
+}</pre>
+
+      <h2>欄位對應</h2>
+      <ul>
+        <li>D — 是否覆測（否 / 覆測）</li>
+        <li>E — 編號（#1, #2…）</li>
+        <li>F — 餘燄 s</li>
+        <li>G — 滴燄 s</li>
+        <li>H — 燃燒長度 cm</li>
+        <li>J — 加工時間（DD/MM/YYYY）</li>
+        <li>N — 測試日期（DD/MM/YYYY）</li>
+      </ul>
+
+      <h2>上傳機制</h2>
+      <ul>
+        <li>本地存入 <code>records[]</code> + <code>localStorage</code> 佇列</li>
+        <li>立即嘗試 flush（<code>mode: no-cors</code>）</li>
+        <li>成功 → <code>syncStatus: 'ok'</code>，顯示「已傳」綠標</li>
+        <li>失敗 / 離線 → 保留佇列，顯示「待傳」橘標</li>
+        <li><code>window online</code> 事件 + 頁面載入時自動 flush</li>
+      </ul>
+
+      <h2>Phase 流程</h2>
+      <ul>
+        <li><span class="tag tag-gray">P0</span>待機 / 覆測</li>
+        <li><span class="tag tag-blue">P1</span>12秒倒數，可重新開始</li>
+        <li><span class="tag tag-red">P2</span>餘燄計時 + 持續警報，按「熄了」停</li>
+        <li><span class="tag tag-amber">P3</span>滴數 + 燃燒長度 + 餘燄調整</li>
+        <li><span class="tag tag-green">P4</span>結果顯示</li>
+      </ul>
+
+      <h2>關鍵狀態</h2>
+      <ul>
+        <li><code>drips</code>, <code>burnLength</code>（初始 5）, <code>pendingAf</code></li>
+        <li><code>records[].syncStatus</code>: <code>'ok'</code> | <code>'queued'</code></li>
+        <li><code>records[].id</code>: 用於佇列項目比對</li>
+        <li><code>GAS_URL_KEY</code>: localStorage 存 GAS 網址</li>
+        <li><code>QUEUE_KEY</code>: localStorage 存待傳佇列</li>
+      </ul>
+
+      <h2>日期格式</h2>
+      <p><code>formatDateVN('YYYY-MM-DD')</code> → <code>'DD/MM/YYYY'</code></p>
+
+      <h2>版本</h2>
+      <p>v1.0 初版 · v1.1 餘燄調整/丟棄/警報/刪除 · v1.2 燃燒長度/日期欄 · v1.3 Google Sheets 上傳</p>
+
+    </div>
+  </div>
+
+  <script>
+    // ── Constants ──────────────────────────────────────────────────
+    const CD_MS      = 12000;
+    const GAS_URL_KEY = 'flame_gas_url';
+    const QUEUE_KEY   = 'flame_upload_queue';
+
+    // ── State ──────────────────────────────────────────────────────
+    let drips             = 0;
+    let burnLength        = 5;
+    let cdStart           = null, cdRaf = null;
+    let afStart           = null, afRaf = null;
+    let pendingAf         = 0;
+    let originalPendingAf = 0;
+    let retestIdx         = null;
+    let testCounter       = 0;
+    let records           = [];
+    let deleteIdx         = null;
+    let alarmCtx = null, alarmTimeout = null;
+    let alarmRunning = false, alarmHighNote = true;
+
+    // ── Date helpers ───────────────────────────────────────────────
+    function formatDateVN(iso) {
+      if (!iso) return '—';
+      const [y, m, d] = iso.split('-');
+      return `${d}/${m}/${y}`;
+    }
+    function todayISO() {
+      const n = new Date();
+      return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+    }
+    function getProcDateVN() {
+      const v = document.getElementById('proc-date-input').value;
+      return v ? formatDateVN(v) : '—';
+    }
+
+    // ── Init ───────────────────────────────────────────────────────
+    document.getElementById('test-date-disp').textContent = formatDateVN(todayISO());
+    const _savedUrl = localStorage.getItem(GAS_URL_KEY);
+    if (_savedUrl) document.getElementById('gas-url-input').value = _savedUrl;
+
+    // ── Date picker ────────────────────────────────────────────────
+    function openDatePicker() {
+      const inp = document.getElementById('proc-date-input');
+      inp.showPicker ? inp.showPicker() : inp.click();
+    }
+    function onProcDateChange() {
+      const v   = document.getElementById('proc-date-input').value;
+      const tap = document.getElementById('proc-date-tap');
+      tap.textContent = v ? formatDateVN(v) : '選擇日期';
+      tap.classList.toggle('has-val', !!v);
+    }
+
+    // ── Upload queue ───────────────────────────────────────────────
+    function getQueue() {
+      try { return JSON.parse(localStorage.getItem(QUEUE_KEY)) || []; } catch(e) { return []; }
+    }
+    function saveQueue(q) { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); }
+
+    function enqueue(payload) {
+      const q = getQueue();
+      q.push({ ts: new Date().toISOString(), data: payload });
+      saveQueue(q);
+      updateQueueBadge();
+    }
+
+    function flushQueue() {
+      if (!navigator.onLine) return;
+      const gasUrl = localStorage.getItem(GAS_URL_KEY);
+      if (!gasUrl) return;
+      const q = getQueue();
+      if (!q.length) return;
+      const item = q.shift();
+      saveQueue(q);
+      fetch(gasUrl, { method: 'POST', mode: 'no-cors', body: JSON.stringify(item.data) })
+        .then(() => {
+          const rec = records.find(r => r.id === item.data._recId);
+          if (rec) { rec.syncStatus = 'ok'; renderRecords(-1); }
+          updateQueueBadge();
+          flushQueue();
+        })
+        .catch(() => {
+          const q2 = getQueue(); q2.unshift(item); saveQueue(q2);
+          updateQueueBadge();
+        });
+    }
+
+    function updateQueueBadge() {
+      const n   = getQueue().length;
+      const el  = document.getElementById('queue-badge');
+      const cnt = document.getElementById('queue-count');
+      cnt.textContent = n;
+      el.classList.toggle('hidden', n === 0);
+    }
+
+    window.addEventListener('online', flushQueue);
+    window.addEventListener('load',   () => { updateQueueBadge(); flushQueue(); });
+
+    // ── Settings modal ─────────────────────────────────────────────
+    function openSettings() {
+      const saved = localStorage.getItem(GAS_URL_KEY) || '';
+      document.getElementById('gas-url-input').value = saved;
+      document.getElementById('settings-status').classList.remove('show');
+      document.getElementById('settings-modal').classList.add('open');
+    }
+    function closeSettings() {
+      document.getElementById('settings-modal').classList.remove('open');
+    }
+    function saveSettings() {
+      const url = document.getElementById('gas-url-input').value.trim();
+      localStorage.setItem(GAS_URL_KEY, url);
+      document.getElementById('settings-status').classList.add('show');
+      if (url) { setTimeout(flushQueue, 300); }
+    }
+
+    // ── Phase switching ────────────────────────────────────────────
+    function go(n) {
+      [0,1,2,3,4].forEach(i =>
+        document.getElementById('p'+i).classList.toggle('active', i===n)
+      );
+      const map = {
+        0: retestIdx!==null ? ['覆測中','badge-retest'] : ['待機','badge-idle'],
+        1: ['12秒倒數','badge-count'],
+        2: ['餘燄計時','badge-flame'],
+        3: ['登記數據','badge-entry'],
+        4: ['完成','badge-done'],
+      };
+      const [label, cls] = map[n];
+      const b = document.getElementById('badge');
+      b.textContent = label; b.className = 'badge ' + cls;
+    }
+
+    function updateStartBtn() {
+      const btn = document.getElementById('btn-start');
+      if (retestIdx !== null) {
+        btn.textContent = `覆測\n#${records[retestIdx].displayNum}`;
+        btn.classList.add('retest-mode');
+      } else {
+        btn.textContent = '開始';
+        btn.classList.remove('retest-mode');
+      }
+    }
+
+    // ── Alarm ──────────────────────────────────────────────────────
+    function startAlarm() {
+      stopAlarm(); alarmRunning = true; alarmHighNote = true;
+      try { alarmCtx = new (window.AudioContext||window.webkitAudioContext)(); fireBeep(); } catch(e) {}
+    }
+    function fireBeep() {
+      if (!alarmRunning || !alarmCtx) return;
+      try {
+        const osc = alarmCtx.createOscillator(), gain = alarmCtx.createGain();
+        osc.connect(gain); gain.connect(alarmCtx.destination);
+        osc.type = 'square'; osc.frequency.value = alarmHighNote ? 1100 : 800;
+        alarmHighNote = !alarmHighNote;
+        const now = alarmCtx.currentTime;
+        gain.gain.setValueAtTime(0.28, now);
+        gain.gain.linearRampToValueAtTime(0.001, now + 0.12);
+        osc.start(now); osc.stop(now + 0.13);
+      } catch(e) {}
+      alarmTimeout = setTimeout(fireBeep, 150);
+    }
+    function stopAlarm() {
+      alarmRunning = false;
+      if (alarmTimeout) { clearTimeout(alarmTimeout); alarmTimeout = null; }
+      if (alarmCtx)     { try { alarmCtx.close(); } catch(e) {} alarmCtx = null; }
+    }
+
+    // ── Reset ──────────────────────────────────────────────────────
+    function resetTest() {
+      cancelAnimationFrame(cdRaf); cancelAnimationFrame(afRaf); stopAlarm(); go(0);
+    }
+
+    // ── Phase 1 ────────────────────────────────────────────────────
+    function startTest() {
+      drips = 0; burnLength = 5;
+      document.getElementById('countdown').textContent = '12.0';
+      document.getElementById('countdown').classList.remove('urgent');
+      go(1); cdStart = performance.now(); animateCD();
+    }
+    function animateCD() {
+      const rem = Math.max(0, CD_MS - (performance.now() - cdStart));
+      document.getElementById('countdown').textContent = (rem/1000).toFixed(1);
+      if (rem <= 3000) document.getElementById('countdown').classList.add('urgent');
+      if (rem <= 0) { onCDEnd(); return; }
+      cdRaf = requestAnimationFrame(animateCD);
+    }
+    function onCDEnd() {
+      startAlarm(); afStart = performance.now();
+      document.getElementById('aft').textContent = '0.0';
+      go(2); animateAF();
+    }
+
+    // ── Phase 2 ────────────────────────────────────────────────────
+    function animateAF() {
+      document.getElementById('aft').textContent =
+        ((performance.now() - afStart) / 1000).toFixed(1);
+      afRaf = requestAnimationFrame(animateAF);
+    }
+    function stopFlame() {
+      stopAlarm();
+      pendingAf = performance.now() - afStart;
+      originalPendingAf = pendingAf;
+      cancelAnimationFrame(afRaf);
+      drips = 0; burnLength = 5;
+      document.getElementById('dc3').textContent = '0';
+      document.getElementById('bl3').textContent = '5';
+      document.getElementById('drip-calc').textContent = '0 滴 × 0.25 = 0.00 s';
+      updateAfDisplay(); go(3);
+    }
+
+    // ── Phase 3 ────────────────────────────────────────────────────
+    function adjustAf(delta) {
+      pendingAf = Math.max(0, pendingAf + delta * 1000); updateAfDisplay();
+    }
+    function updateAfDisplay() {
+      const sec = (pendingAf/1000).toFixed(1);
+      const adj = Math.abs(pendingAf - originalPendingAf) > 1;
+      const orig = (originalPendingAf/1000).toFixed(1);
+      const el = document.getElementById('lf-val');
+      el.innerHTML = adj
+        ? `${sec} s<span class="lr-tag-adj">已調整</span><span class="lr-orig">${orig}s</span>`
+        : `${sec} s<span class="lr-tag">已鎖定</span>`;
+    }
+    function adj(type, delta) {
+      if (type === 'drip') {
+        drips = Math.max(0, drips + delta);
+        document.getElementById('dc3').textContent = drips;
+        document.getElementById('drip-calc').textContent =
+          `${drips} 滴 × 0.25 = ${(drips*0.25).toFixed(2)} s`;
+      } else {
+        burnLength = Math.max(0, burnLength + delta);
+        document.getElementById('bl3').textContent = burnLength;
+      }
+    }
+    function discardRun() { resetTest(); }
+
+    function confirmRecord() {
+      const dripSec  = (drips * 0.25).toFixed(2);
+      const flameSec = (pendingAf / 1000).toFixed(1);
+      const recId    = Date.now() + '-' + Math.random().toString(36).slice(2,6);
+      const rec      = {
+        id: recId, drips, dripSec, flameSec, burnLength,
+        isRetest: retestIdx !== null,
+        syncStatus: 'queued',
+      };
+
+      if (retestIdx !== null) {
+        rec.displayNum = records[retestIdx].displayNum;
+        retestIdx = null; updateStartBtn();
+      } else {
+        testCounter++; rec.displayNum = testCounter;
+      }
+      records.push(rec);
+      const savedIdx = records.length - 1;
+
+      // Enqueue and upload
+      const payload = {
+        _recId:      recId,
+        testDate:    formatDateVN(todayISO()),
+        procDate:    getProcDateVN(),
+        isRetest:    rec.isRetest ? '覆測' : '否',
+        displayNum:  '#' + rec.displayNum,
+        flameSec:    flameSec,
+        dripSec:     dripSec,
+        burnLength:  burnLength,
+      };
+      enqueue(payload);
+      flushQueue();
+
+      renderRecords(savedIdx);
+
+      document.getElementById('res-drip').textContent =
+        drips > 0 ? `${drips} 滴 × 0.25 = ${dripSec} s` : '0 滴 = 0.00 s';
+      document.getElementById('res-flame').textContent = `${flameSec} s`;
+      document.getElementById('res-burn').textContent  = `${burnLength} cm`;
+
+      go(4);
+    }
+
+    // ── Records ────────────────────────────────────────────────────
+    function syncTagHtml(status) {
+      if (status === 'ok')     return '<span class="sync-tag sync-ok">已傳</span>';
+      if (status === 'queued') return '<span class="sync-tag sync-queued">待傳</span>';
+      return '<span class="sync-tag sync-none">—</span>';
+    }
+
+    function renderRecords(highlightIdx) {
+      document.getElementById('recs-wrap').style.display = 'block';
+      document.getElementById('recs-list').innerHTML = records
+        .map((r, i) => `
+          <div class="rec-row" id="rec-${i}">
+            <span class="rec-n">#${r.displayNum}${r.isRetest?'<span class="rec-tag-retest">覆測</span>':''}</span>
+            <div class="rec-vals">
+              <span class="rec-v rec-drip"><span class="t">滴燄</span>${r.dripSec}s</span>
+              <span class="rec-v rec-flame"><span class="t">餘燄</span>${r.flameSec}s</span>
+              <span class="rec-v rec-burn"><span class="t">燒長</span>${r.burnLength}cm</span>
+            </div>
+            ${syncTagHtml(r.syncStatus)}
+            <button class="btn-retest"  onclick="startRetest(${i})">覆測</button>
+            <button class="btn-del-rec" onclick="deleteRecord(${i})">刪除</button>
+          </div>`)
+        .reverse().join('');
+
+      if (highlightIdx >= 0) {
+        const el = document.getElementById('rec-' + highlightIdx);
+        if (el) {
+          el.classList.add('highlight');
+          el.scrollIntoView({ behavior:'smooth', block:'nearest' });
+          setTimeout(() => el.classList.remove('highlight'), 2500);
+        }
+      }
+    }
+
+    // ── Delete ─────────────────────────────────────────────────────
+    function deleteRecord(idx) {
+      deleteIdx = idx;
+      const r = records[idx];
+      document.getElementById('del-modal-sub').textContent =
+        `刪除 #${r.displayNum}${r.isRetest?'（覆測）':''} 的記錄？此操作無法復原。`;
+      document.getElementById('del-modal').classList.add('open');
+    }
+    function confirmDeleteRecord() {
+      const idx = deleteIdx;
+      records.splice(idx, 1);
+      if (retestIdx === idx) { retestIdx = null; updateStartBtn(); }
+      else if (retestIdx !== null && retestIdx > idx) retestIdx--;
+      closeDelModal();
+      records.length === 0
+        ? document.getElementById('recs-wrap').style.display = 'none'
+        : renderRecords(-1);
+    }
+    function closeDelModal() {
+      document.getElementById('del-modal').classList.remove('open');
+      deleteIdx = null;
+    }
+
+    // ── Retest / Retry ─────────────────────────────────────────────
+    function startRetest(idx) {
+      cancelAnimationFrame(cdRaf); cancelAnimationFrame(afRaf); stopAlarm();
+      retestIdx = idx; updateStartBtn(); renderRecords(-1); go(0);
+    }
+    function retry() {
+      cancelAnimationFrame(cdRaf); cancelAnimationFrame(afRaf); stopAlarm();
+      retestIdx = null; updateStartBtn(); go(0);
+    }
+
+    // ── Design panel ───────────────────────────────────────────────
+    function toggleDesignPanel() {
+      document.getElementById('design-panel').classList.toggle('open');
+      document.getElementById('dp-overlay').classList.toggle('open');
+    }
+  </script>
+
+</body>
+</html>
