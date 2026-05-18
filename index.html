@@ -369,7 +369,6 @@
       </span>
       <span class="badge badge-idle" id="badge">待機</span>
       <button class="btn-lang" id="btn-lang" onclick="toggleLang()">VI</button>
-      <button class="btn-icon" onclick="openSettings()" title="GAS URL">⚙</button>
       <button class="btn-icon" onclick="toggleDesignPanel()">ℹ</button>
     </div>
   </div>
@@ -537,9 +536,9 @@
 
   <script>
     // ── Constants ──────────────────────────────────────────────────
-    const GAS_URL_KEY = 'flame_gas_url';
-    const QUEUE_KEY   = 'flame_upload_queue';
-    const CD_MS       = 12000;
+    const GAS_URL   = 'https://script.google.com/macros/s/AKfycbw2uV9AWmrftiQcAIpLAE8ekmomme69DBqJK9sRcd3141xa51i_6VOqclvWJGLToQlb/exec';
+    const QUEUE_KEY = 'flame_upload_queue';
+    const CD_MS     = 12000;
 
     // ── Strings (中/越) ────────────────────────────────────────────
     const STR = {
@@ -561,7 +560,7 @@
         syncOk:'已傳', syncQ:'待傳', qSuffix:'待傳',
         delTitle:'確定刪除？', delCancel:'取消', delConfirm:'確定刪除',
         retestTag:'覆測', dpTitle:'設計文件',
-        settingsPrompt:'GAS 部署網址：',
+
         startNormal:'開始',
         dripEq:(d)=>`${d} 滴 × 0.25 = ${(d*0.25).toFixed(2)} s`,
         dripRes:(d,s)=>d>0?`${d} 滴 × 0.25 = ${s} s`:'0 滴 = 0.00 s',
@@ -682,16 +681,6 @@
       tap.classList.toggle('has-val',!!v);
     }
 
-    // ── Settings ───────────────────────────────────────────────────
-    function openSettings(){
-      const cur=localStorage.getItem(GAS_URL_KEY)||'';
-      const url=window.prompt(STR[lang].settingsPrompt, cur);
-      if (url!==null){
-        localStorage.setItem(GAS_URL_KEY, url.trim());
-        if (url.trim()) setTimeout(flushQueue,200);
-      }
-    }
-
     // ── Upload queue ───────────────────────────────────────────────
     function getQueue(){ try{return JSON.parse(localStorage.getItem(QUEUE_KEY))||[];}catch(e){return[];} }
     function saveQueue(q){ localStorage.setItem(QUEUE_KEY,JSON.stringify(q)); }
@@ -703,10 +692,9 @@
 
     function flushQueue(){
       if (!navigator.onLine) return;
-      const gasUrl=localStorage.getItem(GAS_URL_KEY); if (!gasUrl) return;
       const q=getQueue(); if (!q.length) return;
       const item=q.shift(); saveQueue(q);
-      fetch(gasUrl,{method:'POST',mode:'no-cors',body:JSON.stringify(item.data)})
+      fetch(GAS_URL,{method:'POST',mode:'no-cors',body:JSON.stringify(item.data)})
         .then(()=>{
           const rec=records.find(r=>r.id===item.data._recId);
           if(rec){rec.syncStatus='ok'; renderRecords(-1);}
